@@ -14,7 +14,7 @@
   <div class="app-shell">
     <header class="site-header panel">
       <div><span class="eyebrow">ROTATING TIC-TAC-TOE</span><h1>OOXX <span>輪替井字遊戲</span></h1></div>
-      <span class="version">v0.2.2-beta.3 · AI 策略教練</span>
+      <span class="version">v0.2.3-beta.1 · AI 策略教練</span>
     </header>
     <section class="settings panel" aria-label="遊戲設定">
       <div class="setting"><label for="mode">對戰模式</label><select id="mode"><option value="ai">人機對戰</option><option value="pvp">單機雙人</option></select></div>
@@ -52,7 +52,7 @@
       </section>
       <aside class="panel sidebar analysis-panel">
         <h2>🤖 OOXX 策略教練</h2><p class="muted small">親切朋友型 · 依實際棋盤解說</p><p id="analysis-text" class="analysis-text">電腦落子後會在這裡說明策略。</p>
-        <div id="analysis-detail" class="analysis-detail" hidden></div>
+        <div id="analysis-tabs" class="analysis-tabs" hidden aria-label="進階策略分析分類"><button type="button" data-analysis-tab="situation" class="selected">局面分析</button><button type="button" data-analysis-tab="compare">位置比較</button><button type="button" data-analysis-tab="rotation">輪替風險</button></div><div id="analysis-detail" class="analysis-detail" hidden></div>
         <section id="coach-panel" class="coach-panel" hidden><h3>你想問我什麼？</h3><div class="coach-questions"><button type="button" id="coach-why">為什麼選這裡？</button><button type="button" id="coach-other">還有其他選擇嗎？</button><button type="button" id="coach-next">我下一步該怎麼下？</button></div><p class="muted small" id="hints-left">本局剩餘 3 / 3 次提示</p><p class="coach-answer" id="coach-answer" aria-live="polite">選擇上面的問題，我們一起分析！</p><div id="coach-candidates" class="coach-candidates" hidden></div><p class="muted small">候選分數是相對策略評分，並不是勝率。</p></section>
         <div class="section-rule"></div><h3>本局落子紀錄</h3><ol class="history" id="history"><li class="muted">本局尚未落子</li></ol>
         <div class="section-rule"></div><h3>遊戲規則</h3>

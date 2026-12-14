@@ -79,16 +79,17 @@ class ComputerPlayer extends Player {
     if(board.cells[4]==="X")value-=2;
     return value;
   }
-  static search(board,depth,alpha=-Infinity,beta=Infinity){
+  static search(board,depth,alpha=-Infinity,beta=Infinity,metrics=null){
+    if(metrics)metrics.nodes++;
     if(board.ended||depth===0)return ComputerPlayer.evaluate(board);
     const moves=board.legalMoves();
     if(board.turn==="O"){
       let best=-Infinity;
-      for(const move of moves){const next=board.clone();next.play(move);best=Math.max(best,ComputerPlayer.search(next,depth-1,alpha,beta));alpha=Math.max(alpha,best);if(alpha>=beta)break;}
+      for(const move of moves){const next=board.clone();next.play(move);best=Math.max(best,ComputerPlayer.search(next,depth-1,alpha,beta,metrics));alpha=Math.max(alpha,best);if(alpha>=beta)break;}
       return best;
     }
     let best=Infinity;
-    for(const move of moves){const next=board.clone();next.play(move);best=Math.min(best,ComputerPlayer.search(next,depth-1,alpha,beta));beta=Math.min(beta,best);if(alpha>=beta)break;}
+    for(const move of moves){const next=board.clone();next.play(move);best=Math.min(best,ComputerPlayer.search(next,depth-1,alpha,beta,metrics));beta=Math.min(beta,best);if(alpha>=beta)break;}
     return best;
   }
   choose(board){
@@ -96,9 +97,10 @@ class ComputerPlayer extends Player {
     if(!moves.length)return null;
     if(this.difficulty==="easy")return {move:moves[Math.floor(Math.random()*moves.length)],details:[],reason:"簡單模式：從合法位置中隨機選擇。"};
     const depth=this.difficulty==="hard"?4:2;
+    const metrics={nodes:0};
     const details=moves.map(move=>{
       const next=board.clone();next.play(move);
-      const raw=ComputerPlayer.search(next,depth-1);
+      const raw=ComputerPlayer.search(next,depth-1,-Infinity,Infinity,metrics);
       // 普通模式也優先考慮下一回合的威脅；困難模式搜尋更深。
       return {move,score:raw};
     }).sort((a,b)=>b.score-a.score);
@@ -107,7 +109,7 @@ class ComputerPlayer extends Player {
     const winning=details[0].score>=100000;
     const avoiding=details.some(x=>x.score<=-10000)&&details[0].score>-10000;
     const reason=winning?"進攻：這步可以形成三顆連線，直接獲勝。":avoiding?"防守：避免落入對手接下來能獲勝的局面。":"局面評估：比較連線機會及棋子輪替後的局面，選擇評分較佳的位置。";
-    return {move:best.move,details,reason,depth};
+    return {move:best.move,details,reason,depth,nodes:metrics.nodes};
   }
 }
 
@@ -123,11 +125,11 @@ class GameController {
     this.job=null;
     this.epoch=0;
     this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";
-    this.analysis=null;
+    this.analysis=null;this.analysisTab="situation";
     this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";this.statFilter="clean";this.lastAIBefore=null;
   }
   init(){
-    for(const id of ["board","mode","limit","difficulty","lesson","new-game","restart","undo","suggest","resign","reset-stats","message","status-pill","move-counter","hint-line","count-x","count-o","name-o","player-x","player-o","analysis-text","analysis-detail","history","stats-scope","stat-wins","stat-losses","stat-draws","stat-rate","stat-total","stat-streak","stat-best","rate-bar","difficulty-wrap","lesson-wrap","confirm-dialog","dialog-title","dialog-body","coach-panel","coach-why","coach-other","coach-next","coach-answer","coach-candidates","hints-left","preview-banner","preview-exit","stat-filters"]){this.dom[id]=document.getElementById(id);}
+    for(const id of ["board","mode","limit","difficulty","lesson","new-game","restart","undo","suggest","resign","reset-stats","message","status-pill","move-counter","hint-line","count-x","count-o","name-o","player-x","player-o","analysis-text","analysis-detail","history","stats-scope","stat-wins","stat-losses","stat-draws","stat-rate","stat-total","stat-streak","stat-best","rate-bar","difficulty-wrap","lesson-wrap","confirm-dialog","dialog-title","dialog-body","coach-panel","coach-why","coach-other","coach-next","coach-answer","coach-candidates","hints-left","preview-banner","preview-exit","stat-filters","analysis-tabs"]){this.dom[id]=document.getElementById(id);}
     this.dom.board.innerHTML="";
     for(let i=0;i<9;i++){
       const b=document.createElement("button");b.className="cell";b.type="button";b.setAttribute("aria-label",`${LABELS[i]}，數字鍵 ${[7,8,9,4,5,6,1,2,3][i]}`);b.addEventListener("click",()=>this.humanMove(i));this.dom.board.appendChild(b);
@@ -137,6 +139,7 @@ class GameController {
     this.dom.restart.addEventListener("click",()=>this.newGame());
     this.dom.undo.addEventListener("click",()=>this.undo());
     this.dom.suggest.addEventListener("click",()=>this.showSuggestion());
+    this.dom["analysis-tabs"].addEventListener("click",e=>{const tab=e.target.closest("[data-analysis-tab]");if(tab){this.analysisTab=tab.dataset.analysisTab;this.renderAnalysis();}});
     this.dom["coach-why"].addEventListener("click",()=>this.coachExplain("why"));
     this.dom["coach-other"].addEventListener("click",()=>this.coachExplain("other"));
     this.dom["coach-next"].addEventListener("click",()=>this.showSuggestion());
@@ -165,7 +168,7 @@ class GameController {
     this.difficulty=this.dom.difficulty.value;
     this.lesson=this.dom.lesson.value;
     this.board=new Board(this.dom.limit.value);
-    this.snapshots=[];this.busy=false;this.suggestion=null;this.analysis=null;
+    this.snapshots=[];this.busy=false;this.suggestion=null;this.analysis=null;this.analysisTab="situation";
     this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";
     this.refreshSettings();this.render();
   }
@@ -206,8 +209,8 @@ class GameController {
           // 教練說明是額外功能，不應影響遊戲核心。
           if(choice&&typeof CoachEngine!=="undefined"){
             try{
-              const ranked=CoachEngine.rank(before,this.difficulty==="hard"?4:2);
-              coach=CoachEngine.explain(before,choice,ranked);
+              // 搜尋與分析分離：實際落子依 ComputerPlayer 的結果，報告只讀資料。
+              coach=CoachEngine.createReport(before,choice,move);
             }catch(error){
               console.error("OOXX 教練分析發生錯誤：",error);
               coach.basic="這一步已經順利完成，但詳細教學暫時無法顯示。";
@@ -215,7 +218,7 @@ class GameController {
           }
           this.board.play(move);
           this.analysis={...(choice||{}),move,position:LABELS[move],difficulty:this.difficulty,
-            depth:choice?.depth||0,coach};
+            depth:choice?.depth||0,nodes:choice?.nodes||0,coach};
         }
       }catch(error){
         console.error("OOXX 電腦回合執行失敗：",error);
@@ -254,7 +257,7 @@ class GameController {
   coachExplain(type){
     if(this.lesson!=="advanced"||this.mode!=="ai")return;
     if(!this.analysis){this.coachAnswer="電腦還沒落子呢！等我下完一手，就能一起聊聊這一步的想法。";}
-    else this.coachAnswer=type==="why"?this.analysis.coach.why:this.analysis.coach.alternatives;
+    else {this.coachAnswer=type==="why"?this.analysis.coach.why:this.analysis.coach.alternatives;this.analysisTab=type==="why"?"situation":"compare";}
     this.renderAnalysis();
   }
   showPreview(entry){
@@ -357,6 +360,7 @@ class GameController {
     detail.hidden=true;detail.replaceChildren();
     const advanced=this.mode==="ai"&&this.lesson==="advanced";
     this.dom["coach-panel"].hidden=!advanced;
+    this.dom["analysis-tabs"].hidden=!advanced||!this.analysis;
     this.dom["hints-left"].textContent=`本局剩餘 ${3-this.hintsUsed} / 3 次提示${this.usedHint?" · 本局已使用提示":""}`;
     this.dom["coach-next"].disabled=this.board.ended||this.busy||this.board.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3);
     this.dom["coach-why"].disabled=!this.analysis;
@@ -382,9 +386,47 @@ class GameController {
         button.addEventListener("click",()=>this.showPreview(item));container.appendChild(button);
       }
     }
+    for(const button of this.dom["analysis-tabs"].querySelectorAll("[data-analysis-tab]")){
+      button.classList.toggle("selected",button.dataset.analysisTab===this.analysisTab);
+      button.setAttribute("aria-pressed",String(button.dataset.analysisTab===this.analysisTab));
+    }
     if(this.analysis){
       detail.hidden=false;
-      const p=document.createElement("p");p.textContent=`搜尋深度：${this.analysis.depth||0}。候選分數是搜尋局面評估，不代表勝率。`;detail.appendChild(p);
+      const report=this.analysis.coach;
+      // 使用 textContent 組建元素，不將模型或使用者文字插入 HTML。
+      const row=(label,value)=>{const item=document.createElement("div");item.className="coach-report-row";
+        const l=document.createElement("span");l.textContent=label;
+        const v=document.createElement("strong");v.textContent=String(value);item.append(l,v);detail.appendChild(item);};
+      const paragraph=text=>{const p=document.createElement("p");p.textContent=text;detail.appendChild(p);};
+      if(!report?.metrics){paragraph("這回合的完整分析資料暫時無法取得，但不會影響正常對戰。");return;}
+      if(this.analysisTab==="situation"){
+        row("本回合落子",this.analysis.position);
+        row("主要策略",report.categoryLabel);
+        row("實際搜尋深度",report.metrics.depth===0?"隨機決策（未搜尋）":`${report.metrics.depth} 層`);
+        row("搜尋節點數",report.metrics.depth===0?"不適用":report.metrics.nodes.toLocaleString("zh-TW"));
+        row("被比較的合法位置",report.metrics.candidateCount);
+        paragraph(report.situation);
+        paragraph("評分由電腦 O 的角度計算；這不是獲勝機率，也不保證能預測所有未來局面。");
+      }else if(this.analysisTab==="compare"){
+        if(report.candidates.length===0){paragraph("簡單難度採隨機落子，沒有實際搜尋評分可比較。");}
+        else{
+          for(const candidate of report.candidates){
+            const item=document.createElement("div");item.className="coach-compare-item";
+            const head=document.createElement("div");head.className="coach-report-row";
+            const label=document.createElement("span");label.textContent=`${candidate.position}${candidate.chosen?"（本回合選擇）":""}`;
+            const value=document.createElement("strong");value.textContent=`${candidate.score>0?"+":""}${candidate.score}`;
+            head.append(label,value);item.appendChild(head);
+            const desc=document.createElement("small");desc.textContent=candidate.description;item.appendChild(desc);detail.appendChild(item);
+          }
+          paragraph(report.comparisonNote);
+        }
+      }else{
+        row("本回合先移除",report.rotation.removed||"無");
+        row("O 下次可能移除",report.rotation.nextO||"尚未滿三顆");
+        row("X 下一回合移除",report.rotation.nextX||"尚未滿三顆");
+        paragraph(report.rotation.explanation);
+        paragraph(report.risk);
+      }
     }
   }
   renderHistory(){
