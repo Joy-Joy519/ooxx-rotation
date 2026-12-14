@@ -184,15 +184,51 @@ class GameController {
     const epoch=this.epoch;
     this.job=setTimeout(()=>{
       if(epoch!==this.epoch||this.board.ended||this.board.turn!=="O")return;
-      const computer=new ComputerPlayer(this.difficulty);
       const before=this.board.clone();
-      const choice=computer.choose(this.board);
-      if(choice){
-        const ranked=CoachEngine.rank(before,this.difficulty==="hard"?4:2);
-        this.board.play(choice.move);
-        this.analysis={...choice,position:LABELS[choice.move],difficulty:this.difficulty,coach:CoachEngine.explain(before,choice,ranked)};
+      let choice=null;
+      let warning="";
+      try{
+        choice=new ComputerPlayer(this.difficulty).choose(before);
+      }catch(error){
+        console.error("OOXX 電腦決策發生錯誤：",error);
+        warning="電腦策略分析遇到問題，這回合改用安全落子。";
       }
-      this.busy=false;this.job=null;this.finishOrRender();
+      try{
+        // 即使教練模組載入失敗，也不能阻止電腦完成合法落子。
+        const legal=this.board.legalMoves();
+        const move=choice&&legal.includes(choice.move)?choice.move:legal[0];
+        if(move!==undefined){
+          let coach={
+            basic:warning||`我這步選了 ${LABELS[move]}！繼續看看接下來的變化吧。`,
+            why:`我這步落在 ${LABELS[move]}。這次沒有完整的策略分析可以顯示。`,
+            alternatives:"本回合暫時無法顯示其他候選位置的比較。"
+          };
+          // 教練說明是額外功能，不應影響遊戲核心。
+          if(choice&&typeof CoachEngine!=="undefined"){
+            try{
+              const ranked=CoachEngine.rank(before,this.difficulty==="hard"?4:2);
+              coach=CoachEngine.explain(before,choice,ranked);
+            }catch(error){
+              console.error("OOXX 教練分析發生錯誤：",error);
+              coach.basic="這一步已經順利完成，但詳細教學暫時無法顯示。";
+            }
+          }
+          this.board.play(move);
+          this.analysis={...(choice||{}),move,position:LABELS[move],difficulty:this.difficulty,
+            depth:choice?.depth||0,coach};
+        }
+      }catch(error){
+        console.error("OOXX 電腦回合執行失敗：",error);
+        const legal=this.board.legalMoves();
+        if(legal.length){
+          this.board.play(legal[0]);
+          this.analysis=null;
+        }
+      }finally{
+        // 無論搜尋或文字生成是否成功，都必須解除思考鎖定。
+        this.busy=false;this.job=null;
+        if(epoch===this.epoch)this.finishOrRender();
+      }
     },350);
   }
   finishOrRender(){if(this.board.ended)this.recordResult();this.render();}
@@ -359,5 +395,5 @@ class GameController {
   }
 }
 
-if(typeof module!=="undefined"&&module.exports){module.exports={Board,ComputerPlayer,WIN_LINES,LABELS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={Board,ComputerPlayer,GameController,WIN_LINES,LABELS};}
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{const game=new GameController();game.init();});
