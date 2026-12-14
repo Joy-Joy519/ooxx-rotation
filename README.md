@@ -26,22 +26,6 @@
 - 困難電腦為有限深度 Minimax + Alpha-Beta 剪枝，仍可能被擊敗，並非已證明的最優策略。
 - 悔棋只能在本局尚未結束時使用，且人機模式返回玩家上一次落子之前的局面。
 
-## 版本管理（GitHub）
-
-```bash
-git init
-git add .
-git commit -m "feat: build playable single-player rotating OOXX v0.1.0"
-git branch -M main
-git tag v0.1.0
-# 在 GitHub 建立空白儲存庫後，替換以下 URL
-git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
-git push -u origin main
-git push origin v0.1.0
-```
-
-日後有問題建議先建立 `fix/問題名稱` 分支修正、測試、commit，再合併至 `main`，並建立 `v0.1.1` 等新標籤。**此專案尚未替你連線 GitHub 或推送任何程式碼。**
-
 ## 檔案
 
 - `index.html`：介面結構
