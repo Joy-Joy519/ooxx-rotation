@@ -8,12 +8,13 @@
   <title>OOXX｜限時輪替式井字遊戲</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="ai-coach.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="site-header panel">
       <div><span class="eyebrow">ROTATING TIC-TAC-TOE</span><h1>OOXX <span>輪替井字遊戲</span></h1></div>
-      <span class="version">v0.2.0-beta.1 · 單機／連線測試版</span>
+      <span class="version">v0.2.2-beta.2</span>
     </header>
     <section class="settings panel" aria-label="遊戲設定">
       <div class="setting"><label for="mode">對戰模式</label><select id="mode"><option value="ai">人機對戰</option><option value="pvp">單機雙人</option></select></div>
@@ -31,6 +32,7 @@
         <div class="section-rule"></div>
         <div class="stats-heading"><h3>本機戰績</h3><button class="quiet" id="reset-stats" title="清除目前模式的戰績">清除</button></div>
         <p class="muted small" id="stats-scope"></p>
+        <div class="stat-filters" id="stat-filters"><button type="button" data-stat="clean" class="selected">無提示</button><button type="button" data-stat="assisted">有提示</button><button type="button" data-stat="all">全部</button></div>
         <div class="stat-grid"><div><strong id="stat-wins">0</strong><small>勝</small></div><div><strong id="stat-losses">0</strong><small>敗</small></div><div><strong id="stat-draws">0</strong><small>平手</small></div></div>
         <div class="stats-detail"><span>勝率</span><strong id="stat-rate">0%</strong></div><div class="progress"><div id="rate-bar"></div></div>
         <div class="stats-detail"><span>總場次</span><strong id="stat-total">0</strong></div>
@@ -43,13 +45,15 @@
         <h2 class="game-heading" id="message" role="status" aria-live="polite">玩家 X 先手</h2>
         <p class="game-subtitle" id="hint-line">同一玩家最多三顆棋子。第 4 次起，輪到你時先移除自己最早的棋子。</p>
         <div class="board" id="board" aria-label="九宮格棋盤" role="group"></div>
+        <p id="preview-banner" class="preview-banner" hidden>策略預演中：這不是正式落子。<button id="preview-exit" type="button">返回原始棋盤</button></p>
         <div class="legend"><span><i class="mini normal"></i> 一般棋子</span><span><i class="mini fading"></i> 下一次將清除</span></div>
         <div class="actions"><button id="undo">↶ 悔棋</button><button id="suggest">💡 落子提示</button><button id="resign">認輸</button><button id="restart">重新開始</button></div>
         <p class="keyboard-help">鍵盤 <kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> / <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> / <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>；亦可點擊或觸控棋盤。</p>
       </section>
       <aside class="panel sidebar analysis-panel">
-        <h2>決策教學</h2><p id="analysis-text" class="analysis-text">電腦落子後會在這裡說明策略。</p>
+        <h2>🤖 OOXX 策略教練</h2><p class="muted small">親切朋友型 · 依實際棋盤解說</p><p id="analysis-text" class="analysis-text">電腦落子後會在這裡說明策略。</p>
         <div id="analysis-detail" class="analysis-detail" hidden></div>
+        <section id="coach-panel" class="coach-panel" hidden><h3>你想問我什麼？</h3><div class="coach-questions"><button type="button" id="coach-why">為什麼選這裡？</button><button type="button" id="coach-other">還有其他選擇嗎？</button><button type="button" id="coach-next">我下一步該怎麼下？</button></div><p class="muted small" id="hints-left">本局剩餘 3 / 3 次提示</p><p class="coach-answer" id="coach-answer" aria-live="polite">選擇上面的問題，我們一起分析！</p><div id="coach-candidates" class="coach-candidates" hidden></div><p class="muted small">候選分數是相對策略評分，並不是勝率。</p></section>
         <div class="section-rule"></div><h3>本局落子紀錄</h3><ol class="history" id="history"><li class="muted">本局尚未落子</li></ol>
         <div class="section-rule"></div><h3>遊戲規則</h3>
         <p class="muted small">每人最多保留三顆。從第 4 次起，<strong>回合開始時先移除最早的一顆</strong>，可以在剛清空的位置重新落子。完成落子後才檢查三連線。</p>
