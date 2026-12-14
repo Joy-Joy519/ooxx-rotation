@@ -122,11 +122,12 @@ class GameController {
     this.busy=false;
     this.job=null;
     this.epoch=0;
-    this.suggestion=null;
+    this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";
     this.analysis=null;
+    this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";this.statFilter="clean";this.lastAIBefore=null;
   }
   init(){
-    for(const id of ["board","mode","limit","difficulty","lesson","new-game","restart","undo","suggest","resign","reset-stats","message","status-pill","move-counter","hint-line","count-x","count-o","name-o","player-x","player-o","analysis-text","analysis-detail","history","stats-scope","stat-wins","stat-losses","stat-draws","stat-rate","stat-total","stat-streak","stat-best","rate-bar","difficulty-wrap","lesson-wrap","confirm-dialog","dialog-title","dialog-body"]){this.dom[id]=document.getElementById(id);}
+    for(const id of ["board","mode","limit","difficulty","lesson","new-game","restart","undo","suggest","resign","reset-stats","message","status-pill","move-counter","hint-line","count-x","count-o","name-o","player-x","player-o","analysis-text","analysis-detail","history","stats-scope","stat-wins","stat-losses","stat-draws","stat-rate","stat-total","stat-streak","stat-best","rate-bar","difficulty-wrap","lesson-wrap","confirm-dialog","dialog-title","dialog-body","coach-panel","coach-why","coach-other","coach-next","coach-answer","coach-candidates","hints-left","preview-banner","preview-exit","stat-filters"]){this.dom[id]=document.getElementById(id);}
     this.dom.board.innerHTML="";
     for(let i=0;i<9;i++){
       const b=document.createElement("button");b.className="cell";b.type="button";b.setAttribute("aria-label",`${LABELS[i]}，數字鍵 ${[7,8,9,4,5,6,1,2,3][i]}`);b.addEventListener("click",()=>this.humanMove(i));this.dom.board.appendChild(b);
@@ -136,11 +137,16 @@ class GameController {
     this.dom.restart.addEventListener("click",()=>this.newGame());
     this.dom.undo.addEventListener("click",()=>this.undo());
     this.dom.suggest.addEventListener("click",()=>this.showSuggestion());
+    this.dom["coach-why"].addEventListener("click",()=>this.coachExplain("why"));
+    this.dom["coach-other"].addEventListener("click",()=>this.coachExplain("other"));
+    this.dom["coach-next"].addEventListener("click",()=>this.showSuggestion());
+    this.dom["preview-exit"].addEventListener("click",()=>{this.preview=null;this.render();});
+    this.dom["stat-filters"].addEventListener("click",e=>{const btn=e.target.closest("[data-stat]");if(btn){this.statFilter=btn.dataset.stat;this.renderStats();}});
     this.dom.resign.addEventListener("click",()=>this.confirmAction("確定認輸？","這場遊戲將判定你敗北。",()=>this.resign()));
     this.dom["reset-stats"].addEventListener("click",()=>this.confirmAction("清除戰績？","只會清除目前對戰模式與難度的本機戰績。",()=>this.resetStats()));
     this.dom.difficulty.addEventListener("change",()=>this.refreshSettings());
     this.dom.limit.addEventListener("change",()=>this.refreshSettings());
-    this.dom.lesson.addEventListener("change",()=>{this.lesson=this.dom.lesson.value;this.render();});
+    this.dom.lesson.addEventListener("change",()=>{this.lesson=this.dom.lesson.value;this.preview=null;this.render();});
     document.addEventListener("keydown",e=>{
       if(e.ctrlKey||e.altKey||e.metaKey||this.dom["confirm-dialog"].open||["SELECT","INPUT","TEXTAREA"].includes(document.activeElement?.tagName))return;
       const i=KEYS[e.key];if(i!==undefined){e.preventDefault();this.humanMove(i);}
@@ -160,14 +166,15 @@ class GameController {
     this.lesson=this.dom.lesson.value;
     this.board=new Board(this.dom.limit.value);
     this.snapshots=[];this.busy=false;this.suggestion=null;this.analysis=null;
+    this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";
     this.refreshSettings();this.render();
   }
   humanMove(index){
-    if(this.busy||this.board.ended||(this.mode==="ai"&&this.board.turn==="O"))return;
+    if(this.preview||this.busy||this.board.ended||(this.mode==="ai"&&this.board.turn==="O"))return;
     const old=this.board.clone();
     if(!this.board.play(index))return;
     this.snapshots.push(old);
-    this.suggestion=null;
+    this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";
     this.analysis=null;
     this.finishOrRender();
     if(!this.board.ended&&this.mode==="ai")this.scheduleAI();
@@ -178,8 +185,13 @@ class GameController {
     this.job=setTimeout(()=>{
       if(epoch!==this.epoch||this.board.ended||this.board.turn!=="O")return;
       const computer=new ComputerPlayer(this.difficulty);
+      const before=this.board.clone();
       const choice=computer.choose(this.board);
-      if(choice){this.board.play(choice.move);this.analysis={...choice,position:LABELS[choice.move],difficulty:this.difficulty};}
+      if(choice){
+        const ranked=CoachEngine.rank(before,this.difficulty==="hard"?4:2);
+        this.board.play(choice.move);
+        this.analysis={...choice,position:LABELS[choice.move],difficulty:this.difficulty,coach:CoachEngine.explain(before,choice,ranked)};
+      }
       this.busy=false;this.job=null;this.finishOrRender();
     },350);
   }
@@ -188,14 +200,33 @@ class GameController {
     if(this.busy||!this.snapshots.length||this.board.ended)return;
     this.epoch++;clearTimeout(this.job);this.job=null;
     this.board=this.snapshots.pop();
-    this.busy=false;this.analysis=null;this.suggestion=null;this.render();
+    this.busy=false;this.analysis=null;this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";this.render();
   }
   showSuggestion(){
-    if(this.board.ended||this.busy||this.mode!=="ai"||this.board.turn!=="X")return;
-    const legal=this.board.legalMoves();
-    let best=-Infinity,bestMove=null;
-    for(const move of legal){const test=this.board.clone();test.play(move);const score=ComputerPlayer.search(test,3);if(-score>best){best=-score;bestMove=move;}}
-    this.suggestion=bestMove;this.render();
+    if(this.board.ended||this.busy||this.mode!=="ai"||this.board.turn!=="X"||this.lesson!=="advanced")return;
+    if(!this.recommendations){
+      if(this.hintsUsed>=3){this.coachAnswer="本局三次提示已經用完啦！接下來試著自己判斷看看。";this.renderAnalysis();return;}
+      const ranked=CoachEngine.displayScores(CoachEngine.rank(this.board,3));
+      if(!ranked.length)return;
+      this.recommendations=ranked.slice(0,3);
+      this.hintsUsed++;this.usedHint=true;
+    }
+    this.suggestion=this.recommendations[0].move;
+    this.coachAnswer="我整理了目前最值得考慮的三個位置！點選其中一項可以預演那一步，放心，預演不會真的落子。";
+    this.render();
+  }
+  coachExplain(type){
+    if(this.lesson!=="advanced"||this.mode!=="ai")return;
+    if(!this.analysis){this.coachAnswer="電腦還沒落子呢！等我下完一手，就能一起聊聊這一步的想法。";}
+    else this.coachAnswer=type==="why"?this.analysis.coach.why:this.analysis.coach.alternatives;
+    this.renderAnalysis();
+  }
+  showPreview(entry){
+    if(!this.recommendations||!this.recommendations.some(x=>x.move===entry.move))return;
+    this.preview={move:entry.move,board:entry.preview};this.suggestion=entry.move;
+    const info=CoachEngine.candidateText(this.board,entry,CoachEngine.rank(this.board,3));
+    this.coachAnswer=`${info.title}：${info.reason} ${info.risk} 這只是預演，不會替你落子喔！`;
+    this.render();
   }
   resign(){
     if(this.board.ended||this.busy)return;
@@ -212,23 +243,44 @@ class GameController {
     dialog.addEventListener("close",handler);
     dialog.showModal();
   }
-  getStatKey(){return STORAGE_PREFIX+this.mode+":"+(this.mode==="ai"?this.difficulty:"pvp")+":"+this.board.limit;}
-  loadStats(){try{return {...{wins:0,losses:0,draws:0,streak:0,best:0},...JSON.parse(localStorage.getItem(this.getStatKey())||"{}")};}catch{return {wins:0,losses:0,draws:0,streak:0,best:0};}}
+  getStatKey(category=this.statFilter){
+    const prefix=category==="legacy"?STORAGE_PREFIX:"ooxx-rotation-v2:";
+    const basic=prefix+this.mode+":"+(this.mode==="ai"?this.difficulty:"pvp")+":"+this.board.limit;
+    return category==="legacy"?basic:basic+":"+category;
+  }
+  emptyStats(){return {wins:0,losses:0,draws:0,streak:0,best:0};}
+  readStats(category){
+    try{const v=JSON.parse(localStorage.getItem(this.getStatKey(category))||"{}");return {...this.emptyStats(),...v};}
+    catch{return this.emptyStats();}
+  }
+  loadStats(){
+    if(this.statFilter!=="all")return this.readStats(this.mode==="pvp"?"legacy":this.statFilter);
+    const a=this.readStats("clean"),b=this.readStats("assisted");
+    return {wins:a.wins+b.wins,losses:a.losses+b.losses,draws:a.draws+b.draws,streak:0,best:Math.max(a.best,b.best)};
+  }
   recordResult(){
     if(this.board.resultRecorded)return;
     this.board.resultRecorded=true;
-    const stats=this.loadStats();
+    const category=this.mode==="ai"?(this.usedHint?"assisted":"clean"):"legacy";
+    const stats=this.readStats(category);
     if(this.board.winner==="draw"){stats.draws++;stats.streak=0;}
     else if(this.board.winner==="X"){stats.wins++;stats.streak++;stats.best=Math.max(stats.best,stats.streak);}
     else {stats.losses++;stats.streak=0;}
-    try{localStorage.setItem(this.getStatKey(),JSON.stringify(stats));}catch{/* 私密模式等情況可能不允許保存 */}
+    try{localStorage.setItem(this.getStatKey(category),JSON.stringify(stats));}catch{}
   }
-  resetStats(){try{localStorage.removeItem(this.getStatKey());}catch{}this.renderStats();}
+  resetStats(){
+    const categories=this.statFilter==="all"?["clean","assisted"]:[this.mode==="pvp"?"legacy":this.statFilter];
+    try{for(const c of categories)localStorage.removeItem(this.getStatKey(c));}catch{}
+    this.renderStats();
+  }
   renderStats(){
     const s=this.loadStats(),total=s.wins+s.losses+s.draws,rate=total?Math.round(s.wins/total*100):0;
-    for(const [id,value] of Object.entries({"stat-wins":s.wins,"stat-losses":s.losses,"stat-draws":s.draws,"stat-rate":rate+"%","stat-total":total,"stat-streak":s.streak,"stat-best":s.best}))this.dom[id].textContent=value;
+    for(const [id,value] of Object.entries({"stat-wins":s.wins,"stat-losses":s.losses,"stat-draws":s.draws,"stat-rate":rate+"%","stat-total":total,"stat-streak":this.statFilter==="all"?"—":s.streak,"stat-best":s.best}))this.dom[id].textContent=value;
     this.dom["rate-bar"].style.width=rate+"%";
-    this.dom["stats-scope"].textContent=this.mode==="ai"?`人機 · ${{easy:"簡單",normal:"普通",hard:"困難"}[this.difficulty]} · ${this.board.limit==="100"?"每人 100 次":"無限落子"}`:`雙人 · ${this.board.limit==="100"?"每人 100 次":"無限落子"}（以 X 計）`;
+    const categories={clean:"無提示",assisted:"有提示",all:"全部戰績"};
+    this.dom["stats-scope"].textContent=(this.mode==="ai"?`人機 · ${{easy:"簡單",normal:"普通",hard:"困難"}[this.difficulty]}`:"雙人")+` · ${this.board.limit==="100"?"每人 100 次":"無限落子"} · ${this.mode==="pvp"?"雙人戰績":categories[this.statFilter]}`;
+    this.dom["stat-filters"].hidden=this.mode!=="ai";
+    for(const btn of this.dom["stat-filters"].querySelectorAll("[data-stat]"))btn.classList.toggle("selected",btn.dataset.stat===this.statFilter);
   }
   render(){
     const b=this.board;
@@ -243,36 +295,60 @@ class GameController {
     this.dom["move-counter"].textContent=`已完成 ${b.counts.X+b.counts.O} 次有效落子`;
     this.dom["hint-line"].textContent=b.ended?"可重新開始進行下一場對戰。":b.lastRemoved!==null?`回合開始：已移除 ${b.turn} 最早的 ${LABELS[b.lastRemoved]}，現在可以選擇任何空格（包含該位置）。`:"每人最多保留三顆棋子；即將清除的棋子會縮小且變淡。";
     const cells=this.dom.board.children;
+    const showing=this.preview?.board||b;
     for(let i=0;i<9;i++){
-      const node=cells[i],p=b.cells[i],old=p!==null&&b.queues[p].length===3&&b.queues[p][0]===i;
+      const node=cells[i],p=showing.cells[i],old=p!==null&&showing.queues[p].length===3&&showing.queues[p][0]===i;
       const canAct=!b.ended&&!this.busy&&(this.mode==="pvp"||b.turn==="X");
-      const legal=canAct&&!p;
+      const legal=canAct&&!p&&!this.preview;
       node.disabled=!legal;
-      node.classList.toggle("legal",legal);node.classList.toggle("suggested",this.suggestion===i);
+      node.classList.toggle("legal",legal);node.classList.toggle("suggested",!this.preview&&!!this.recommendations?.some(x=>x.move===i));
+      node.classList.toggle("preview-new",!!this.preview&&this.preview.move===i);
+      node.classList.toggle("preview-removal",!!this.preview&&b.lastRemoved===i&&i!==this.preview.move);
       node.dataset.ghost=b.turn;
       node.innerHTML=p?`<span class="symbol ${p}${old?" oldest":""}" aria-hidden="true">${p}</span>`:"";
       const key=document.createElement("span");key.className="key";key.textContent=[7,8,9,4,5,6,1,2,3][i];node.appendChild(key);
+      if(!this.preview&&this.recommendations){const rank=this.recommendations.findIndex(x=>x.move===i);if(rank>=0){const badge=document.createElement("span");badge.className="rank-label";badge.textContent="#"+(rank+1);node.appendChild(badge);}}
       node.setAttribute("aria-label",`${LABELS[i]}，${p?"棋子 "+p+(old?"，即將清除":""):"空格"}，按鍵 ${key.textContent}`);
     }
-    this.dom.undo.disabled=this.busy||!this.snapshots.length||b.ended;
-    this.dom.suggest.disabled=this.mode!=="ai"||this.busy||b.ended||b.turn!=="X";
-    this.dom.resign.disabled=b.ended||this.busy;
+    this.dom["preview-banner"].hidden=!this.preview;
+    this.dom.undo.disabled=!!this.preview||this.busy||!this.snapshots.length||b.ended;
+    this.dom.suggest.disabled=this.mode!=="ai"||this.lesson!=="advanced"||this.busy||b.ended||b.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3);
+    this.dom.resign.disabled=b.ended||this.busy||!!this.preview;
     this.renderAnalysis();this.renderHistory();this.renderStats();
   }
   renderAnalysis(){
     const text=this.dom["analysis-text"],detail=this.dom["analysis-detail"];
     detail.hidden=true;detail.replaceChildren();
+    const advanced=this.mode==="ai"&&this.lesson==="advanced";
+    this.dom["coach-panel"].hidden=!advanced;
+    this.dom["hints-left"].textContent=`本局剩餘 ${3-this.hintsUsed} / 3 次提示${this.usedHint?" · 本局已使用提示":""}`;
+    this.dom["coach-next"].disabled=this.board.ended||this.busy||this.board.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3);
+    this.dom["coach-why"].disabled=!this.analysis;
+    this.dom["coach-other"].disabled=!this.analysis;
+    this.dom["coach-answer"].textContent=this.coachAnswer||"點選上方問題，我們一起分析這一步！";
     if(this.mode!=="ai"){text.textContent="雙人對戰模式不提供電腦決策教學。";return;}
     if(this.lesson==="off"){text.textContent="教學模式已關閉。可在上方設定切換。";return;}
-    if(this.suggestion!==null){text.textContent=`提示：可以考慮 ${LABELS[this.suggestion]}。此提示只供參考。`;return;}
-    if(!this.analysis){text.textContent="電腦落子後會在這裡說明策略。";return;}
-    const a=this.analysis;
-    text.textContent=`電腦選擇 ${a.position}。${a.reason}`;
-    if(this.lesson==="advanced"){
+    text.textContent=this.analysis?.coach.basic||"電腦落子後，我會用簡單的方式跟你分享這一步的想法。";
+    if(!advanced)return;
+    const container=this.dom["coach-candidates"];
+    container.replaceChildren();container.hidden=!this.recommendations?.length;
+    if(this.recommendations){
+      for(const item of this.recommendations){
+        const info=CoachEngine.candidateText(this.board,item,CoachEngine.rank(this.board,3));
+        const button=document.createElement("button");button.type="button";button.className="coach-choice";
+        button.classList.toggle("active",this.preview?.move===item.move);
+        const title=document.createElement("strong");title.textContent=info.title;
+        const score=document.createElement("span");score.className="score";score.textContent=`${item.displayScore} 分`;title.prepend(score);
+        const bar=document.createElement("div");bar.className="coach-score";const inner=document.createElement("span");inner.style.width=item.displayScore+"%";bar.appendChild(inner);
+        const reason=document.createElement("small");reason.textContent=info.reason;
+        const risk=document.createElement("small");risk.textContent=`注意：${info.risk}`;
+        button.append(title,bar,reason,risk);
+        button.addEventListener("click",()=>this.showPreview(item));container.appendChild(button);
+      }
+    }
+    if(this.analysis){
       detail.hidden=false;
-      const strong=document.createElement("strong");strong.textContent=`候選位置與局面分數（搜尋深度 ${a.depth||0}）`;detail.appendChild(strong);
-      if(a.details.length){const ul=document.createElement("ul");for(const x of a.details){const li=document.createElement("li");li.textContent=`${LABELS[x.move]}：${x.score}`;ul.appendChild(li);}detail.appendChild(ul);}
-      else{const p=document.createElement("p");p.textContent="簡單模式使用隨機落子，沒有搜尋評分。";detail.appendChild(p);}
+      const p=document.createElement("p");p.textContent=`搜尋深度：${this.analysis.depth||0}。候選分數是搜尋局面評估，不代表勝率。`;detail.appendChild(p);
     }
   }
   renderHistory(){

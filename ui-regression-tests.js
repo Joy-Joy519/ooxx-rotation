@@ -1,0 +1,11 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const html = fs.readFileSync("index.html", "utf8");
+const js = fs.readFileSync("app.js", "utf8");
+assert.deepEqual(Array.from(html.matchAll(/data-stat="([^"]+)"/g), m => m[1]), ["clean", "assisted", "all"]);
+assert.ok(!html.includes('data-stat="legacy"'));
+assert.ok(js.includes('this.dom["dialog-body"].textContent=body;'));
+assert.ok(js.includes('this.mode==="pvp"?"雙人戰績":categories[this.statFilter]'));
+assert.ok(js.includes('category==="legacy"?STORAGE_PREFIX'), "historical data stays stored");
+console.log("UI regression tests passed");
