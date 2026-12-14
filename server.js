@@ -34,6 +34,7 @@ wss.on("connection",socket=>{
       case "move":result=manager.move(socket,msg.index);break;
       case "resign":result=manager.resign(socket);break;
       case "rematch":result=manager.rematch(socket);break;
+      case "chat":result=manager.chat(socket,msg.text);break;
       default:result={error:"未知操作。"};
     }
     if(result?.error)socket.send(JSON.stringify({type:"error",message:result.error}));

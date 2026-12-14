@@ -11,6 +11,29 @@ function updateView(){
   $("main-layout").hidden=waiting;
   if(waiting)$("lobby-code").textContent=room;
 }
+function chatAvailability(){
+  const ready=!!room&&socket?.readyState===WebSocket.OPEN;
+  $("chat-input").disabled=!ready;
+  $("chat-send").disabled=!ready;
+  $("chat-room-label").textContent=room?`房號 ${room}`:"尚未加入";
+}
+function clearChat(){
+  $("chat-messages").replaceChildren();
+  const empty=document.createElement("p");empty.className="chat-empty";empty.id="chat-empty";empty.textContent="還沒有聊天訊息，先打聲招呼吧！";
+  $("chat-messages").appendChild(empty);
+  $("chat-input").value="";
+  chatAvailability();
+}
+function addChat(message){
+  if(!room||!["X","O"].includes(message.player)||typeof message.text!=="string")return;
+  $("chat-empty")?.remove();
+  const item=document.createElement("div");item.className="chat-item"+(message.player===symbol?" mine":"");
+  const meta=document.createElement("div");meta.className="chat-meta";meta.textContent=`${message.player===symbol?"你":message.player+" 玩家"} · ${new Date(message.time).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})}`;
+  const bubble=document.createElement("div");bubble.className="chat-bubble";bubble.textContent=message.text;
+  item.append(meta,bubble);$("chat-messages").appendChild(item);
+  while($("chat-messages").children.length>50)$("chat-messages").firstElementChild.remove();
+  $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
+}
 function notice(text){$("info").textContent=text;}
 function send(msg){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(msg));else notice("連線已中斷，請重新整理後加入房間。");}
 function connect(onReady){
@@ -24,8 +47,9 @@ function connect(onReady){
   socket.addEventListener("message",e=>{
     let m;try{m=JSON.parse(e.data);}catch{return;}
     if(m.type==="error"){notice(m.message);return;}
+    if(m.type==="chat"){addChat(m);return;}
     if(m.type==="joined"){
-      symbol=m.symbol;room=m.room;$("room-code").textContent=room;$("room-banner-code").textContent=room;$("room-banner-help").textContent=symbol==="X"?"房間已建立！請將房號提供給另一位玩家。":"已成功加入房間。";$("copy-code").disabled=false;$("identity").textContent=`你是 ${symbol}（${symbol==="X"?"房主":"加入者"}）`;
+      symbol=m.symbol;room=m.room;clearChat();$("room-code").textContent=room;$("room-banner-code").textContent=room;$("room-banner-help").textContent=symbol==="X"?"房間已建立！請將房號提供給另一位玩家。":"已成功加入房間。";$("copy-code").disabled=false;$("identity").textContent=`你是 ${symbol}（${symbol==="X"?"房主":"加入者"}）`;
       $("copy").disabled=false;$("create").disabled=true;$("join").disabled=true;$("limit").disabled=true;$("room-input").disabled=true;
       const u=new URL(location.href);u.searchParams.set("room",room);history.replaceState({},"",u);
       notice(symbol==="X"?"房間建立成功，等待另一位玩家加入。":"已加入房間，開始對戰。");updateView();
@@ -34,7 +58,7 @@ function connect(onReady){
       state=m;clockOffset=m.serverTime-Date.now();updateView();render();
     }
   });
-  socket.addEventListener("close",()=>{$("connection").textContent="連線中斷";notice("連線中斷，請重新整理網頁。遊戲中斷線會判負。");connecting=false;symbol=null;state=null;room=null;$("create").disabled=false;$("join").disabled=false;$("limit").disabled=false;$("room-input").disabled=false;$("copy").disabled=true;$("copy-code").disabled=true;$("room-code").textContent="尚未加入";$("room-banner-code").textContent="尚未建立房間";$("room-banner-help").textContent="連線已中斷，請重新整理後再建立或加入房間。";updateView();render();});
+  socket.addEventListener("close",()=>{$("connection").textContent="連線中斷";notice("連線中斷，請重新整理網頁。遊戲中斷線會判負。");connecting=false;symbol=null;state=null;room=null;clearChat();$("create").disabled=false;$("join").disabled=false;$("limit").disabled=false;$("room-input").disabled=false;$("copy").disabled=true;$("copy-code").disabled=true;$("room-code").textContent="尚未加入";$("room-banner-code").textContent="尚未建立房間";$("room-banner-help").textContent="連線已中斷，請重新整理後再建立或加入房間。";updateView();render();});
   socket.addEventListener("error",()=>notice("無法連線伺服器。請確認已使用 npm start 啟動網路版，且裝置連得到該伺服器。"));
 }
 function render(){
@@ -84,6 +108,14 @@ function renderClock(){
   el.textContent=String(secs).padStart(2,"0");el.classList.toggle("urgent",secs<=5);
 }
 document.addEventListener("DOMContentLoaded",()=>{
+  $("chat-form").addEventListener("submit",event=>{
+    event.preventDefault();
+    const value=$("chat-input").value.trim();
+    if(!room||!value)return;
+    if(value.length>200){notice("訊息最多 200 字。");return;}
+    send({type:"chat",text:value});
+    $("chat-input").value="";
+  });
   $("create").addEventListener("click",()=>connect(()=>send({type:"create",limit:$("limit").value})));
   $("join").addEventListener("click",()=>{
     const code=$("room-input").value.trim().toUpperCase();
@@ -116,5 +148,6 @@ document.addEventListener("DOMContentLoaded",()=>{
   if(fromUrl){$("room-input").value=fromUrl.toUpperCase();notice("已填入邀請代碼，按「加入房間」開始對戰。");}
   setInterval(renderClock,150);
   updateView();
+  clearChat();
   render();
 });

@@ -16,7 +16,7 @@ class RoomManager{
     if(this.members.has(socket))return {error:"你已加入房間，請先離開。"};
     if(!["infinite","100"].includes(limit))return {error:"無效的落子模式。"};
     let code;do{code=roomCode();}while(this.rooms.has(code));
-    const room={code,board:new Board(limit),players:{X:socket,O:null},phase:"waiting",deadline:null,endReason:null,rematchVotes:new Set(),updatedAt:this.now()};
+    const room={code,board:new Board(limit),players:{X:socket,O:null},phase:"waiting",deadline:null,endReason:null,rematchVotes:new Set(),updatedAt:this.now(),chatLastSent:{X:-Infinity,O:-Infinity},chatMessages:[]};
     this.rooms.set(code,room);this.members.set(socket,{code,symbol:"X"});
     this.send(socket,{type:"joined",room:code,symbol:"X"});this.broadcast(room);
     return {room};
@@ -57,6 +57,23 @@ class RoomManager{
       const limit=room.board.limit;room.board=new Board(limit);room.phase="playing";room.endReason=null;room.deadline=this.now()+turnSeconds*1000;room.rematchVotes.clear();
     }
     room.updatedAt=this.now();this.broadcast(room);return {ok:true};
+  }
+  chat(socket,text){
+    const member=this.members.get(socket);
+    if(!member)return {error:"請先加入房間才能傳送訊息。"};
+    const room=this.rooms.get(member.code);
+    if(!room||room.players[member.symbol]!==socket)return {error:"房間已不存在。"};
+    if(typeof text!=="string")return {error:"訊息格式錯誤。"};
+    const clean=text.trim();
+    if(!clean||clean.length>200||/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(clean))return {error:"訊息不可空白，最多 200 字。"};
+    const now=this.now();
+    if(now-room.chatLastSent[member.symbol]<500)return {error:"訊息傳送太快，請稍後再試。"};
+    room.chatLastSent[member.symbol]=now;
+    const message={type:"chat",player:member.symbol,text:clean,time:now};
+    room.chatMessages.push(message);
+    if(room.chatMessages.length>50)room.chatMessages.shift();
+    for(const player of ["X","O"]){if(room.players[player])this.send(room.players[player],message);}
+    return {ok:true};
   }
   leave(socket){
     const m=this.members.get(socket);if(!m)return;
