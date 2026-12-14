@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eaf5ff">
+  <meta name="description" content="限時輪替式 OOXX：棋子輪替、人機對戰與策略教學。">
+  <title>OOXX｜限時輪替式井字遊戲</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header panel">
+      <div><span class="eyebrow">ROTATING TIC-TAC-TOE</span><h1>OOXX <span>輪替井字遊戲</span></h1></div>
+      <span class="version">v0.2.0-beta.1 · 單機／連線測試版</span>
+    </header>
+    <section class="settings panel" aria-label="遊戲設定">
+      <div class="setting"><label for="mode">對戰模式</label><select id="mode"><option value="ai">人機對戰</option><option value="pvp">單機雙人</option></select></div>
+      <div class="setting"><label for="limit">落子模式</label><select id="limit"><option value="infinite">無限落子</option><option value="100">每人 100 次</option></select></div>
+      <div class="setting" id="difficulty-wrap"><label for="difficulty">電腦難度</label><select id="difficulty"><option value="easy">簡單</option><option value="normal">普通</option><option value="hard">困難</option></select></div>
+      <div class="setting" id="lesson-wrap"><label for="lesson">教學模式</label><select id="lesson"><option value="off">關閉</option><option value="basic" selected>基本</option><option value="advanced">進階</option></select></div>
+      <button class="primary new-button" id="new-game">開始新局</button>
+      <a class="online-entry" href="online.html">🌐 前往網路連線版</a>
+    </section>
+    <main class="main-layout">
+      <aside class="panel sidebar">
+        <h2>玩家與戰績</h2>
+        <div class="player-card active" id="player-x"><div class="player-line"><span class="piece piece-x">X</span><strong id="name-x">玩家 X</strong></div><span class="counter" id="count-x">0 次有效落子</span></div>
+        <div class="player-card" id="player-o"><div class="player-line"><span class="piece piece-o">O</span><strong id="name-o">電腦 O</strong></div><span class="counter" id="count-o">0 次有效落子</span></div>
+        <div class="section-rule"></div>
+        <div class="stats-heading"><h3>本機戰績</h3><button class="quiet" id="reset-stats" title="清除目前模式的戰績">清除</button></div>
+        <p class="muted small" id="stats-scope"></p>
+        <div class="stat-grid"><div><strong id="stat-wins">0</strong><small>勝</small></div><div><strong id="stat-losses">0</strong><small>敗</small></div><div><strong id="stat-draws">0</strong><small>平手</small></div></div>
+        <div class="stats-detail"><span>勝率</span><strong id="stat-rate">0%</strong></div><div class="progress"><div id="rate-bar"></div></div>
+        <div class="stats-detail"><span>總場次</span><strong id="stat-total">0</strong></div>
+        <div class="stats-detail"><span>目前連勝</span><strong id="stat-streak">0</strong></div>
+        <div class="stats-detail"><span>最高連勝</span><strong id="stat-best">0</strong></div>
+        <p class="muted small">戰績儲存在這台裝置的瀏覽器中。</p>
+      </aside>
+      <section class="panel game-panel" aria-label="遊戲棋盤">
+        <div class="game-topline"><span id="status-pill" class="pill">輪到 X</span><span id="move-counter" class="muted small">第 1 回合</span></div>
+        <h2 class="game-heading" id="message" role="status" aria-live="polite">玩家 X 先手</h2>
+        <p class="game-subtitle" id="hint-line">同一玩家最多三顆棋子。第 4 次起，輪到你時先移除自己最早的棋子。</p>
+        <div class="board" id="board" aria-label="九宮格棋盤" role="group"></div>
+        <div class="legend"><span><i class="mini normal"></i> 一般棋子</span><span><i class="mini fading"></i> 下一次將清除</span></div>
+        <div class="actions"><button id="undo">↶ 悔棋</button><button id="suggest">💡 落子提示</button><button id="resign">認輸</button><button id="restart">重新開始</button></div>
+        <p class="keyboard-help">鍵盤 <kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> / <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> / <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>；亦可點擊或觸控棋盤。</p>
+      </section>
+      <aside class="panel sidebar analysis-panel">
+        <h2>決策教學</h2><p id="analysis-text" class="analysis-text">電腦落子後會在這裡說明策略。</p>
+        <div id="analysis-detail" class="analysis-detail" hidden></div>
+        <div class="section-rule"></div><h3>本局落子紀錄</h3><ol class="history" id="history"><li class="muted">本局尚未落子</li></ol>
+        <div class="section-rule"></div><h3>遊戲規則</h3>
+        <p class="muted small">每人最多保留三顆。從第 4 次起，<strong>回合開始時先移除最早的一顆</strong>，可以在剛清空的位置重新落子。完成落子後才檢查三連線。</p>
+        <p class="muted small">「每人 100 次」模式：雙方各完成 100 次有效落子且仍無勝負才判平手；無限模式不因重複局面自動平手。</p>
+      </aside>
+    </main>
+    <footer>單機版保留 · <a href="online.html">進入連線對戰</a> · GitHub 版本管理</footer>
+  </div>
+  <dialog id="confirm-dialog"><form method="dialog"><h2 id="dialog-title">確認</h2><p id="dialog-body"></p><div class="dialog-actions"><button value="cancel">取消</button><button value="confirm" class="primary">確認</button></div></form></dialog>
+</body>
+</html>

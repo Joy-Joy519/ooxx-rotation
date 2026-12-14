@@ -1,0 +1,14 @@
+{
+  "name": "ooxx-rotation",
+  "version": "0.2.0-beta.3",
+  "private": true,
+  "description": "輪替式井字遊戲（單機與 WebSocket 房間對戰）",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests.js && node online-tests.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {"node": ">=18"}
+}

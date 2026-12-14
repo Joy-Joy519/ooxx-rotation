@@ -1,0 +1,28 @@
+.settings input{width:100%;background:#f5fbff;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--deep);text-transform:uppercase;font:inherit}
+.return-link{font-size:13px;color:#367cb3;align-self:center;text-decoration:none}.return-link:hover{text-decoration:underline}
+.room-info{display:flex;gap:8px;justify-content:space-between;align-items:center;background:#f2f9ff;border-radius:12px;padding:12px;margin-bottom:10px}.room-info strong{letter-spacing:3px;font-size:20px}.sidebar #copy{width:100%}
+.timer-wrap{margin:12px auto 4px;display:flex;gap:12px;align-items:center;justify-content:center;background:#ecf6ff;border-radius:15px;padding:5px 12px;max-width:250px}.timer{font-variant-numeric:tabular-nums;font-size:35px;line-height:1.4;color:#327faf}.timer.urgent{color:#d05769}.online-actions{grid-template-columns:repeat(3,minmax(0,1fr))}.online-actions button{font-size:13px}
+#identity{font-size:13px}#connection{background:#edf0f3}.player-card.active{border-color:#62a8e5}
+
+/* 房主與加入者都可以看見同一組六碼房號。 */
+.room-banner{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:20px;border:1px solid #b9ddfa;background:linear-gradient(115deg,#ffffff,#eaf5ff)}
+.room-banner-code{font-size:clamp(23px,4vw,34px);font-weight:800;letter-spacing:.15em;color:#28547d;margin-top:5px;overflow-wrap:anywhere}
+.room-banner #copy-code{flex:none;white-space:nowrap;background:#b9ddfa;color:#28547d}
+.room-banner #copy-code:disabled{opacity:.5}
+.room-banner-help{margin:5px 0 0}
+@media(max-width:480px){.room-banner{align-items:stretch;flex-direction:column}.room-banner #copy-code{width:100%}}
+
+/* 房主建立房間後切換到獨立等待畫面，直到加入者進房。 */
+[hidden]{display:none!important}
+.waiting-lobby{text-align:center;max-width:740px;margin:0 auto 24px;padding:clamp(24px,4vw,48px)}
+.waiting-lobby h2{font-size:clamp(25px,4vw,34px);color:#28547d;margin:14px 0}
+.waiting-pill{display:inline-block;background:#dff3e9;color:#287653;padding:8px 16px;border-radius:50px;font-weight:700}
+.lobby-code-label{font-size:14px;color:#6084a2;margin-top:25px}
+.lobby-code{font-size:clamp(42px,8vw,68px);font-weight:800;letter-spacing:.15em;color:#28547d;background:#eaf5ff;border:2px dashed #9ecaf0;border-radius:20px;padding:16px 6px;margin:10px auto 18px;max-width:470px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lobby-buttons{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.lobby-buttons button{min-width:145px}
+.waiting-player-list{max-width:450px;margin:26px auto;display:grid;gap:12px;text-align:left}
+.waiting-player-list>div{background:#f2f9ff;border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:14px}
+.waiting-player-list strong{flex:1;color:#28547d}
+.player-ready{color:#298462}.player-pending{color:#6689a5}
+#lobby-leave{margin-top:5px}
