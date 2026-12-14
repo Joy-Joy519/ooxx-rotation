@@ -114,5 +114,3 @@ npm test
 - 基本教學只顯示親切朋友型短句；進階教學才能使用問答與提示。
 - 單機與連線版仍可由 `npm start` 執行，連線版與聊天室未改動。
 - 測試 `npm test`；請另外在 Chrome/Edge 實測三種難度、提示與戰績。
-
-部署 GitHub 前請保留 `.git`，不要複製 `node_modules` 或 `.env`；使用 `feature/ai-coach` 分支進行審查。
