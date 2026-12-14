@@ -35,6 +35,7 @@ function addChat(message){
   $("chat-messages").scrollTop=$("chat-messages").scrollHeight;
 }
 function notice(text){$("info").textContent=text;}
+function clearRoomQuery(){const u=new URL(location.href);if(u.searchParams.has("room")){u.searchParams.delete("room");history.replaceState({},"",u);}}
 function send(msg){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(msg));else notice("連線已中斷，請重新整理後加入房間。");}
 function connect(onReady){
   if(socket?.readyState===WebSocket.OPEN){onReady();return;}
@@ -55,10 +56,12 @@ function connect(onReady){
       notice(symbol==="X"?"房間建立成功，等待另一位玩家加入。":"已加入房間，開始對戰。");updateView();
     }
     if(m.type==="state"){
+      const previous=state;
       state=m;clockOffset=m.serverTime-Date.now();updateView();render();
+      if(m.phase==="playing"&&previous?.phase==="finished")notice("新局開始！雙方已同意再戰，輪到 X 落子。");
     }
   });
-  socket.addEventListener("close",()=>{$("connection").textContent="連線中斷";notice("連線中斷，請重新整理網頁。遊戲中斷線會判負。");connecting=false;symbol=null;state=null;room=null;clearChat();$("create").disabled=false;$("join").disabled=false;$("limit").disabled=false;$("room-input").disabled=false;$("copy").disabled=true;$("copy-code").disabled=true;$("room-code").textContent="尚未加入";$("room-banner-code").textContent="尚未建立房間";$("room-banner-help").textContent="連線已中斷，請重新整理後再建立或加入房間。";updateView();render();});
+  socket.addEventListener("close",()=>{$("connection").textContent="連線中斷";notice("連線中斷，請重新整理網頁。遊戲中斷線會判負。");connecting=false;symbol=null;state=null;room=null;clearRoomQuery();clearChat();$("create").disabled=false;$("join").disabled=false;$("limit").disabled=false;$("room-input").disabled=false;$("copy").disabled=true;$("copy-code").disabled=true;$("room-code").textContent="尚未加入";$("room-banner-code").textContent="尚未建立房間";$("room-banner-help").textContent="連線已中斷，請重新整理後再建立或加入房間。";updateView();render();});
   socket.addEventListener("error",()=>notice("無法連線伺服器。請確認已使用 npm start 啟動網路版，且裝置連得到該伺服器。"));
 }
 function render(){
@@ -98,7 +101,10 @@ function render(){
   list.scrollTop=list.scrollHeight;
   $("resign").disabled=state?.phase!=="playing";
   $("rematch").disabled=state?.phase!=="finished"||state.rematchVotes?.includes(symbol)||!state.players.X||!state.players.O;
-  if(state?.phase==="finished")notice(state.endReason+(state.rematchVotes.length?`；已同意再戰：${state.rematchVotes.join("、")}`:"。雙方可按再戰一局。"));
+  if(state?.phase==="finished"){
+    if(!state.players.X||!state.players.O)notice(`${state.endReason||"本局結束"}；對手已離線，無法再戰。`);
+    else notice((state.endReason||"本局結束")+(state.rematchVotes.length?`；已同意再戰：${state.rematchVotes.join("、")}`:"。雙方可按再戰一局。"));
+  }
   renderClock();
 }
 function renderClock(){

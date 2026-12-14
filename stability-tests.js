@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("node:assert/strict"), fs=require("node:fs");
+const client=fs.readFileSync("online.js","utf8");
+const server=fs.readFileSync("server.js","utf8");
+const app=fs.readFileSync("app.js","utf8");
+assert.match(server,/"\/ai-coach\.js"/);
+assert.match(client,/function clearRoomQuery\(/);
+assert.match(client,/room=null;clearRoomQuery\(\);clearChat\(\)/);
+assert.match(client,/previous\?\.phase==="finished"/);
+assert.match(client,/對手已離線，無法再戰/);
+const settings=app.split("refreshSettings(){")[1].split("newGame(){")[0];
+assert.ok(!settings.includes("this.renderStats()"));
+assert.match(app,/this\.dom\.undo\.disabled=!!this\.preview\|\|this\.busy\|\|!this\.snapshots\.length\|\|b\.ended/);
+console.log("穩定性回歸測試通過");

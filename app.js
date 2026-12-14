@@ -160,7 +160,7 @@ class GameController {
     const ai=this.dom.mode.value==="ai";
     this.dom["difficulty-wrap"].hidden=!ai;
     this.dom["lesson-wrap"].hidden=!ai;
-    this.renderStats();
+    // 下拉選單只是下一局的設定；當前對局及其戰績維持原狀。
   }
   newGame(){
     this.epoch++;clearTimeout(this.job);this.job=null;

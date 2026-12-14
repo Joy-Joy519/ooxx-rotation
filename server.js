@@ -6,7 +6,7 @@ const {WebSocketServer}=require("ws");
 const {RoomManager}=require("./online-core.js");
 const port=Number(process.env.PORT)||3000;
 const root=__dirname;
-const allowed=new Set(["/","/index.html","/style.css","/app.js","/online.html","/online.css","/online.js"]);
+const allowed=new Set(["/","/index.html","/style.css","/app.js","/ai-coach.js","/online.html","/online.css","/online.js"]);
 const mime={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8"};
 const server=http.createServer((req,res)=>{
   let pathname;
