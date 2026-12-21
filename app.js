@@ -126,7 +126,7 @@ class GameController {
     this.epoch=0;
     this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";
     this.analysis=null;this.analysisTab="situation";
-    this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";this.statFilter="clean";this.lastAIBefore=null;
+    this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";this.statFilter="clean";this.lastAIBefore=null;this.lastHumanTurn=null;this.lastHumanMove=null;this.reviewBoard=null;this.recommendationRanked=null;
   }
   init(){
     for(const id of ["board","mode","limit","difficulty","lesson","new-game","restart","undo","suggest","resign","reset-stats","message","status-pill","move-counter","hint-line","count-x","count-o","name-o","player-x","player-o","analysis-text","analysis-detail","history","stats-scope","stat-wins","stat-losses","stat-draws","stat-rate","stat-total","stat-streak","stat-best","rate-bar","difficulty-wrap","lesson-wrap","confirm-dialog","dialog-title","dialog-body","coach-panel","coach-why","coach-other","coach-next","coach-answer","coach-candidates","hints-left","preview-banner","preview-exit","stat-filters","analysis-tabs"]){this.dom[id]=document.getElementById(id);}
@@ -169,7 +169,7 @@ class GameController {
     this.lesson=this.dom.lesson.value;
     this.board=new Board(this.dom.limit.value);
     this.snapshots=[];this.busy=false;this.suggestion=null;this.analysis=null;this.analysisTab="situation";
-    this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";
+    this.hintsUsed=0;this.usedHint=false;this.recommendations=null;this.preview=null;this.coachAnswer="";this.lastHumanTurn=null;this.lastHumanMove=null;this.reviewBoard=null;this.recommendationRanked=null;
     this.refreshSettings();this.render();
   }
   humanMove(index){
@@ -177,6 +177,8 @@ class GameController {
     const old=this.board.clone();
     if(!this.board.play(index))return;
     this.snapshots.push(old);
+    if(this.mode==="ai"){this.lastHumanTurn=old;this.lastHumanMove=index;}
+    this.reviewBoard=null;this.recommendationRanked=null;
     this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";
     this.analysis=null;
     this.finishOrRender();
@@ -239,19 +241,52 @@ class GameController {
     if(this.busy||!this.snapshots.length||this.board.ended)return;
     this.epoch++;clearTimeout(this.job);this.job=null;
     this.board=this.snapshots.pop();
-    this.busy=false;this.analysis=null;this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";this.render();
+    this.busy=false;this.analysis=null;this.suggestion=null;this.recommendations=null;this.preview=null;this.coachAnswer="";this.lastHumanTurn=null;this.lastHumanMove=null;this.reviewBoard=null;this.recommendationRanked=null;this.render();
   }
+  // 對局中的提示：成功取得推薦後才扣次數；對局結束可免費檢討最後一手。
   showSuggestion(){
-    if(this.board.ended||this.busy||this.mode!=="ai"||this.board.turn!=="X"||this.lesson!=="advanced")return;
+    if(this.busy||this.mode!=="ai"||this.lesson!=="advanced")return;
+    if(this.board.ended){this.showPostgameReview();return;}
+    if(this.board.turn!=="X")return;
     if(!this.recommendations){
-      if(this.hintsUsed>=3){this.coachAnswer="本局三次提示已經用完啦！接下來試著自己判斷看看。";this.renderAnalysis();return;}
-      const ranked=CoachEngine.displayScores(CoachEngine.rank(this.board,3));
-      if(!ranked.length)return;
-      this.recommendations=ranked.slice(0,3);
-      this.hintsUsed++;this.usedHint=true;
+      if(this.hintsUsed>=3){this.coachAnswer="本局三次提示已用完；可以繼續自行下棋，賽後仍能免費檢討。";this.renderAnalysis();return;}
+      try{
+        if(typeof CoachEngine==="undefined")throw new Error("CoachEngine 未載入");
+        const ranked=CoachEngine.displayScores(CoachEngine.rank(this.board,3));
+        if(!ranked.length){this.coachAnswer="目前沒有可推薦的合法位置。";this.renderAnalysis();return;}
+        this.recommendationRanked=ranked;
+        this.recommendations=ranked.slice(0,3);
+        this.hintsUsed++;this.usedHint=true;
+      }catch(error){
+        console.error("OOXX 落子提示失敗：",error);
+        this.coachAnswer="提示分析暫時失敗，沒有扣除提示次數。請確認 ai-coach.js 成功載入後再試。";
+        this.renderAnalysis();return;
+      }
     }
+    this.reviewBoard=null;
     this.suggestion=this.recommendations[0].move;
-    this.coachAnswer="我整理了目前最值得考慮的三個位置！點選其中一項可以預演那一步，放心，預演不會真的落子。";
+    this.coachAnswer="已標出前三個推薦位置。點選右側候選項即可預演你的一步；預演不會真正落子。";
+    this.render();
+  }
+  showPostgameReview(){
+    if(!this.board.ended||this.mode!=="ai"||this.lesson!=="advanced")return;
+    if(!this.lastHumanTurn){this.coachAnswer="這局沒有可回顧的玩家落子。";this.renderAnalysis();return;}
+    try{
+      if(typeof CoachEngine==="undefined")throw new Error("CoachEngine 未載入");
+      const ranked=CoachEngine.displayScores(CoachEngine.rank(this.lastHumanTurn,3));
+      if(!ranked.length){this.coachAnswer="最後一手之前沒有可比較的合法位置。";this.renderAnalysis();return;}
+      this.reviewBoard=this.lastHumanTurn.clone();
+      this.recommendationRanked=ranked;
+      this.recommendations=ranked.slice(0,3);
+      this.preview=null;this.suggestion=null;
+      const chosen=ranked.find(c=>c.move===this.lastHumanMove);
+      const best=ranked[0];
+      const comparison=chosen&&chosen.score===best.score?"你當時選的位置也是並列最佳選擇之一。":`你當時選了 ${LABELS[this.lastHumanMove]}（相對評分 ${chosen?.score??"不適用"}），這次有限深度分析最推薦 ${LABELS[best.move]}（相對評分 ${best.score}）。`;
+      this.coachAnswer=`賽後回顧：${comparison} 右側顯示最後一次玩家落子前的前三個候選位置；點選可單步預演。搜尋評分不是勝率，也不保證一定能避免落敗。`;
+    }catch(error){
+      console.error("OOXX 賽後檢討失敗：",error);
+      this.coachAnswer="賽後檢討暫時無法計算，請確認 ai-coach.js 已正常載入。";
+    }
     this.render();
   }
   coachExplain(type){
@@ -262,9 +297,16 @@ class GameController {
   }
   showPreview(entry){
     if(!this.recommendations||!this.recommendations.some(x=>x.move===entry.move))return;
-    this.preview={move:entry.move,board:entry.preview};this.suggestion=entry.move;
-    const info=CoachEngine.candidateText(this.board,entry,CoachEngine.rank(this.board,3));
-    this.coachAnswer=`${info.title}：${info.reason} ${info.risk} 這只是預演，不會替你落子喔！`;
+    const source=this.reviewBoard||this.board;
+    try{
+      const info=CoachEngine.candidateText(source,entry,this.recommendationRanked||this.recommendations);
+      this.preview={move:entry.move,board:entry.preview};this.suggestion=entry.move;
+      this.coachAnswer=`${this.reviewBoard?"賽後回顧 · ":""}${info.title}：${info.reason} ${info.risk} 這只是單步預演，不會修改實際對局。`;
+    }catch(error){
+      console.error("OOXX 預演說明失敗：",error);
+      this.preview={move:entry.move,board:entry.preview};this.suggestion=entry.move;
+      this.coachAnswer=`已預演 ${LABELS[entry.move]}，不會修改正式對局。`;
+    }
     this.render();
   }
   resign(){
@@ -340,18 +382,20 @@ class GameController {
       const canAct=!b.ended&&!this.busy&&(this.mode==="pvp"||b.turn==="X");
       const legal=canAct&&!p&&!this.preview;
       node.disabled=!legal;
-      node.classList.toggle("legal",legal);node.classList.toggle("suggested",!this.preview&&!!this.recommendations?.some(x=>x.move===i));
+      node.classList.toggle("legal",legal);node.classList.toggle("suggested",!this.preview&&!this.reviewBoard&&!!this.recommendations?.some(x=>x.move===i));
       node.classList.toggle("preview-new",!!this.preview&&this.preview.move===i);
       node.classList.toggle("preview-removal",!!this.preview&&b.lastRemoved===i&&i!==this.preview.move);
       node.dataset.ghost=b.turn;
       node.innerHTML=p?`<span class="symbol ${p}${old?" oldest":""}" aria-hidden="true">${p}</span>`:"";
       const key=document.createElement("span");key.className="key";key.textContent=[7,8,9,4,5,6,1,2,3][i];node.appendChild(key);
-      if(!this.preview&&this.recommendations){const rank=this.recommendations.findIndex(x=>x.move===i);if(rank>=0){const badge=document.createElement("span");badge.className="rank-label";badge.textContent="#"+(rank+1);node.appendChild(badge);}}
+      if(!this.preview&&!this.reviewBoard&&this.recommendations){const rank=this.recommendations.findIndex(x=>x.move===i);if(rank>=0){const badge=document.createElement("span");badge.className="rank-label";badge.textContent="#"+(rank+1);node.appendChild(badge);}}
       node.setAttribute("aria-label",`${LABELS[i]}，${p?"棋子 "+p+(old?"，即將清除":""):"空格"}，按鍵 ${key.textContent}`);
     }
     this.dom["preview-banner"].hidden=!this.preview;
+    if(this.preview)this.dom["preview-banner"].firstChild.textContent=this.reviewBoard?"賽後策略預演：這是上一手前的棋盤，不會改變對局。":"策略預演中：這不是正式落子。";
     this.dom.undo.disabled=!!this.preview||this.busy||!this.snapshots.length||b.ended;
-    this.dom.suggest.disabled=this.mode!=="ai"||this.lesson!=="advanced"||this.busy||b.ended||b.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3);
+    this.dom.suggest.textContent=b.ended?"🔎 賽後檢討":"💡 落子提示";
+    this.dom.suggest.disabled=this.mode!=="ai"||this.lesson!=="advanced"||this.busy||(!b.ended&&(b.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3)));
     this.dom.resign.disabled=b.ended||this.busy||!!this.preview;
     this.renderAnalysis();this.renderHistory();this.renderStats();
   }
@@ -362,7 +406,8 @@ class GameController {
     this.dom["coach-panel"].hidden=!advanced;
     this.dom["analysis-tabs"].hidden=!advanced||!this.analysis;
     this.dom["hints-left"].textContent=`本局剩餘 ${3-this.hintsUsed} / 3 次提示${this.usedHint?" · 本局已使用提示":""}`;
-    this.dom["coach-next"].disabled=this.board.ended||this.busy||this.board.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3);
+    this.dom["coach-next"].textContent=this.board.ended?"檢討我上一手":"我下一步該怎麼下？";
+    this.dom["coach-next"].disabled=this.busy||(!this.board.ended&&(this.board.turn!=="X"||(!this.recommendations&&this.hintsUsed>=3)));
     this.dom["coach-why"].disabled=!this.analysis;
     this.dom["coach-other"].disabled=!this.analysis;
     this.dom["coach-answer"].textContent=this.coachAnswer||"點選上方問題，我們一起分析這一步！";
@@ -374,7 +419,7 @@ class GameController {
     container.replaceChildren();container.hidden=!this.recommendations?.length;
     if(this.recommendations){
       for(const item of this.recommendations){
-        const info=CoachEngine.candidateText(this.board,item,CoachEngine.rank(this.board,3));
+        const info=CoachEngine.candidateText(this.reviewBoard||this.board,item,this.recommendationRanked||this.recommendations);
         const button=document.createElement("button");button.type="button";button.className="coach-choice";
         button.classList.toggle("active",this.preview?.move===item.move);
         const title=document.createElement("strong");title.textContent=info.title;

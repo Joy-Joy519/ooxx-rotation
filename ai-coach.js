@@ -43,7 +43,7 @@ const CoachEngine = {
     const priority=this.priority(before,playedMove);
     const labels={win:"直接獲勝",defend:"阻止對手",reclaim:"原位重下",center:"控制中央",setup:"局面布局"};
     const nextO=after.queues.O.length===3?after.queues.O[0]:null;
-    const nextX=after.turn==="X"&&after.lastRemoved!==null?after.lastRemoved:(after.queues.X.length===3?after.queues.X[0]:null);
+    const nextX=after.queues.X.length===3?after.queues.X[0]:null;
     const opponentThreat=!after.ended&&this.hasImmediateWin(after,"X");
     const risk=after.ended?"這步已經結束對局，不需要再擔心下一回合的攻防。":opponentThreat?"小心！輪到你時，X 可能有一步直接連成三顆的機會。":"依照目前盤面，X 下一手沒有立即三連線的機會；但之後的輪替仍可能改變局面。";
     const candidates=choices.slice(0,Math.min(5,choices.length)).map(c=>({
@@ -58,10 +58,10 @@ const CoachEngine = {
     const beforeRemoved=before.lastRemoved!==null?CoachLabels[before.lastRemoved]:null;
     const rotation={removed:beforeRemoved,nextO:nextO===null?null:CoachLabels[nextO],nextX:nextX===null?null:CoachLabels[nextX],
       explanation:beforeRemoved?`這回合開始前，我已經先移除了 ${beforeRemoved} 的 O。接下來如果又輪到我且仍有三顆棋子，${nextO===null?"沒有待移除棋子":CoachLabels[nextO]+" 的 O"} 會是最早的一顆。`:`我這回合沒有需要清除的舊棋子。${nextO===null?"目前 O 還沒滿三顆。":"下一次輪到 O，最早的棋子會先移除。"}`};
-    const situation=direct?`這一步落在 ${name}，立刻完成三連線！`:`我把 O 下在 ${name}，${priority.description} ${risk}`;
+    const situation=direct?`這一步落在 ${name}，立刻完成三連線！`:actualDepth===0?`簡單難度隨機選了 ${name}，沒有使用 Minimax 排名。${risk}`:`我把 O 下在 ${name}，${priority.description} ${risk}`;
     const why=actualDepth===0?`我這步落在 ${name}，因為簡單模式會隨機選擇合法格子喔！這不是搜尋得出的最佳位置。`:`我選 ${name}，主要是${labels[priority.type]||"局面布局"}。這次搜尋了 ${metrics.nodes} 個節點、深度 ${actualDepth} 層。${risk}`;
     const alternatives=actualDepth===0?"簡單模式沒有替候選位置做搜尋評分，所以我不會假裝比較過其他選項喔！":`我確實比較了 ${choices.length} 個合法位置。${candidates.map(x=>`${x.position} ${x.score>0?"+":""}${x.score} 分`).join("、")}。${comparisonNote}`;
-    const basic=direct?`我這步放在 ${name}，三顆連成一線啦！`:`我這步選了 ${name}！${priority.description}`;
+    const basic=direct?`我這步放在 ${name}，三顆連成一線啦！`:actualDepth===0?`簡單難度隨機選到 ${name}；這不是搜尋得出的最佳位置。`:`我這步選了 ${name}！${priority.description}`;
     return {basic,why,alternatives,type:priority.type,categoryLabel:labels[priority.type]||"局面布局",metrics,candidates,situation,risk,rotation,comparisonNote};
   },
   candidateText(board,entry,ranked){
